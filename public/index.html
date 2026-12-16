@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Документы заказов</title>
+  <style>
+    body { max-width: 1000px; margin: 32px auto; padding: 0 16px; font: 16px Arial, sans-serif; }
+    .controls { display: flex; gap: 12px; align-items: center; margin: 20px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ccc; padding: 9px; text-align: left; }
+    th { background: #263746; color: white; }
+    tr:nth-child(even) { background: #f4f6f8; }
+    a { margin-right: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Заказы</h1>
+  <div class="controls">
+    <label for="status">Статус</label>
+    <select id="status">
+      <option value="">Все</option>
+      <option value="new">Новые</option>
+      <option value="paid">Оплаченные</option>
+      <option value="cancelled">Отменённые</option>
+    </select>
+    <button id="export">Экспорт в Excel (.xlsx)</button>
+  </div>
+  <p id="message" role="status"></p>
+  <table>
+    <thead><tr><th>Номер</th><th>Дата</th><th>Клиент</th><th>Статус</th><th>Позиций</th><th>Действия</th></tr></thead>
+    <tbody id="orders"></tbody>
+  </table>
+
+  <script>
+    const statusSelect = document.querySelector('#status');
+    const tableBody = document.querySelector('#orders');
+    const message = document.querySelector('#message');
+
+    async function loadOrders() {
+      const query = new URLSearchParams();
+      if (statusSelect.value) query.set('status', statusSelect.value);
+      const response = await fetch(`/api/orders?${query}`);
+      const result = await response.json();
+      tableBody.replaceChildren();
+      if (!response.ok) {
+        message.textContent = result.error || 'Ошибка загрузки';
+        return;
+      }
+      message.textContent = '';
+
+      for (const order of result) {
+        const row = document.createElement('tr');
+        const values = [order.number, new Date(`${order.date}T00:00:00`).toLocaleDateString('ru-RU'), order.customer.name, order.status, String(order.items.length)];
+        for (const value of values) {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        }
+        const actions = document.createElement('td');
+        const preview = document.createElement('a');
+        preview.href = `/api/orders/${encodeURIComponent(order.id)}/pdf`;
+        preview.target = '_blank';
+        preview.rel = 'noopener';
+        preview.textContent = 'Открыть PDF';
+        const download = document.createElement('a');
+        download.href = `/api/orders/${encodeURIComponent(order.id)}/pdf?download=1`;
+        download.textContent = 'Скачать PDF';
+        actions.append(preview, download);
+        row.append(actions);
+        tableBody.append(row);
+      }
+    }
+
+    statusSelect.addEventListener('change', loadOrders);
+    document.querySelector('#export').addEventListener('click', () => {
+      const query = new URLSearchParams();
+      if (statusSelect.value) query.set('status', statusSelect.value);
+      window.location.href = `/api/orders/export/xlsx?${query}`;
+    });
+
+    loadOrders().catch(() => { message.textContent = 'Не удалось загрузить заказы'; });
+  </script>
+</body>
+</html>
